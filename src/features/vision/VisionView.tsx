@@ -1,5 +1,5 @@
 /**
- * Vision view — visible camera frame, clear controls, readable results.
+ * Vision view — centered camera preview, aligned controls, consistent spacing.
  */
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { ModelCategory, VideoCapture } from '@runanywhere/web';
@@ -39,7 +39,7 @@ export default function VisionView() {
       await cam.start();
       captureRef.current = cam;
       const mount = videoMountRef.current;
-      if (mount) { const el = cam.videoElement; el.className = 'w-full h-full object-cover rounded-md'; mount.appendChild(el); }
+      if (mount) { const el = cam.videoElement; el.className = 'w-full h-full object-cover'; mount.appendChild(el); }
       setCameraActive(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -96,78 +96,102 @@ export default function VisionView() {
     <div className="flex flex-col h-full overflow-y-auto">
       <ModelBanner state={loader.state} progress={loader.progress} error={loader.error} modelName={loader.modelName} onLoad={loader.ensure} label="VLM" />
 
-      <div className="max-w-lg mx-auto w-full px-5 py-8 space-y-4">
-        {/* Camera frame */}
-        <div className="rounded-lg border border-border bg-card overflow-hidden">
-          <div className="relative aspect-video flex items-center justify-center bg-[#0a0c10]">
-            {!cameraActive && (
-              <div className="text-center space-y-2 p-6">
-                <Camera className="size-10 text-muted-foreground mx-auto" />
-                <p className="text-[12px] text-muted-foreground font-medium">Camera preview</p>
-              </div>
-            )}
-            <div ref={videoMountRef} className="w-full h-full" />
-            {liveMode && (
-              <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-red-400 bg-red-500/15 border border-red-500/25 rounded px-2 py-1">
-                <div className="size-2 rounded-full bg-red-400 animate-pulse" />
-                LIVE
-              </div>
-            )}
-            {processing && (
-              <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                <Loader2 className="size-6 text-white animate-spin" />
-              </div>
+      <div className="flex-1 flex items-start justify-center py-8 px-6">
+        <div className="w-full max-w-[520px] space-y-4">
+          {/* Camera frame */}
+          <div className="rounded-lg border border-border bg-card overflow-hidden">
+            <div className="relative aspect-video flex items-center justify-center bg-[#08090c]">
+              {!cameraActive && (
+                <div className="flex flex-col items-center justify-center gap-3 p-8">
+                  <div className="size-12 rounded-xl bg-muted border border-border flex items-center justify-center">
+                    <Camera className="size-5 text-muted-foreground" />
+                  </div>
+                  <p className="text-[12px] text-muted-foreground font-medium">Camera preview</p>
+                </div>
+              )}
+              <div ref={videoMountRef} className="absolute inset-0" />
+              {liveMode && (
+                <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-red-400 bg-red-500/15 border border-red-500/25 rounded px-2 py-1 z-10">
+                  <div className="size-2 rounded-full bg-red-400 animate-pulse" />
+                  LIVE
+                </div>
+              )}
+              {processing && (
+                <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-10">
+                  <Loader2 className="size-6 text-white animate-spin" />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Prompt input */}
+          <div className="flex items-center gap-2">
+            <input
+              placeholder="What do you want to know about the image?"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              disabled={liveMode}
+              className="
+                flex-1 h-[40px] bg-muted border border-border rounded-lg px-3.5
+                text-[13px] text-foreground placeholder:text-muted-foreground
+                focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20
+                disabled:opacity-40 transition-all duration-200
+              "
+            />
+          </div>
+
+          {/* Actions — evenly spaced, consistent height */}
+          <div className="flex justify-center gap-2.5">
+            {!cameraActive ? (
+              <button
+                onClick={startCamera}
+                className="flex items-center gap-2 text-[12px] font-semibold text-foreground h-[36px] px-5 rounded-lg border border-border bg-card hover:bg-accent active:scale-[0.97] transition-all duration-150"
+              >
+                <Camera className="size-4" /> Start Camera
+              </button>
+            ) : (
+              <>
+                <button
+                  onClick={describeSingle}
+                  disabled={processing || liveMode}
+                  className="flex items-center gap-2 text-[12px] font-semibold text-primary h-[36px] px-5 rounded-lg border border-primary/25 bg-primary/10 hover:bg-primary/15 disabled:opacity-30 active:scale-[0.97] transition-all duration-150"
+                >
+                  <Eye className="size-4" /> Describe
+                </button>
+                <button
+                  onClick={liveMode ? stopLive : startLive}
+                  disabled={processing && !liveMode}
+                  className={`flex items-center gap-2 text-[12px] font-semibold h-[36px] px-5 rounded-lg border active:scale-[0.97] transition-all duration-150 ${
+                    liveMode
+                      ? 'text-red-400 border-red-500/25 bg-red-500/10 hover:bg-red-500/15'
+                      : 'text-foreground border-border bg-card hover:bg-accent'
+                  }`}
+                >
+                  {liveMode ? <><Square className="size-4" /> Stop</> : <><Play className="size-4" /> Live</>}
+                </button>
+              </>
             )}
           </div>
-        </div>
 
-        {/* Prompt */}
-        <input
-          placeholder="What do you want to know about the image?"
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          disabled={liveMode}
-          className="w-full h-10 bg-muted border border-border rounded-md px-3 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 disabled:opacity-40 transition-all"
-        />
+          {/* Error */}
+          {error && (
+            <div className="text-[12px] text-destructive bg-destructive/10 border border-destructive/20 px-4 py-3 rounded-lg">
+              {error}
+            </div>
+          )}
 
-        {/* Actions */}
-        <div className="flex justify-center gap-2.5">
-          {!cameraActive ? (
-            <button onClick={startCamera} className="flex items-center gap-2 text-[12px] font-semibold text-foreground px-4 py-2 rounded-md border border-border bg-card hover:bg-accent transition-colors">
-              <Camera className="size-4" /> Start Camera
-            </button>
-          ) : (
-            <>
-              <button onClick={describeSingle} disabled={processing || liveMode} className="flex items-center gap-2 text-[12px] font-semibold text-primary px-4 py-2 rounded-md border border-primary/25 bg-primary/10 hover:bg-primary/15 disabled:opacity-30 transition-colors">
-                <Eye className="size-4" /> Describe
-              </button>
-              <button
-                onClick={liveMode ? stopLive : startLive}
-                disabled={processing && !liveMode}
-                className={`flex items-center gap-2 text-[12px] font-semibold px-4 py-2 rounded-md border transition-colors ${
-                  liveMode
-                    ? 'text-red-400 border-red-500/25 bg-red-500/10 hover:bg-red-500/15'
-                    : 'text-foreground border-border bg-card hover:bg-accent'
-                }`}
-              >
-                {liveMode ? <><Square className="size-4" /> Stop</> : <><Play className="size-4" /> Live</>}
-              </button>
-            </>
+          {/* Result */}
+          {result && (
+            <div className="rounded-lg border border-border bg-card px-4 py-3.5 space-y-2">
+              <p className="text-[13px] leading-[1.75] text-foreground">{result.text}</p>
+              {result.totalMs > 0 && (
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums pt-1 border-t border-border/50">
+                  <Clock className="size-3" /> {(result.totalMs / 1000).toFixed(1)}s
+                </div>
+              )}
+            </div>
           )}
         </div>
-
-        {error && <div className="text-[12px] text-destructive bg-destructive/10 border border-destructive/20 px-4 py-3 rounded-lg">{error}</div>}
-
-        {result && (
-          <div className="rounded-lg border border-border bg-card px-4 py-3 space-y-2">
-            <p className="text-[13px] leading-relaxed text-foreground">{result.text}</p>
-            {result.totalMs > 0 && (
-              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
-                <Clock className="size-3" /> {(result.totalMs / 1000).toFixed(1)}s
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

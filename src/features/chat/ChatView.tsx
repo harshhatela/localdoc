@@ -1,8 +1,9 @@
 /**
- * Chat view — readable messages, visible code blocks, clear input area.
+ * Chat view — polished messages with sender labels, timestamps,
+ * unified input area, and refined spacing.
  */
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import React from 'react';
 import { ModelCategory } from '@runanywhere/web';
 import { TextGeneration } from '@runanywhere/web-llamacpp';
@@ -14,10 +15,15 @@ import {
   addMessage, getMessages, createConversation,
   updateConversationTitle, type DBMessage,
 } from '@/services/persistence';
-import { Send, Square, Copy, Check, Sparkles, ArrowUp } from 'lucide-react';
+import { Square, Copy, Check, Sparkles, ArrowUp, User } from 'lucide-react';
 
 interface LocalMessage extends DBMessage {
   isStreaming?: boolean;
+}
+
+function formatTime(ts: number): string {
+  const d = new Date(ts);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 export default function ChatView() {
@@ -46,6 +52,14 @@ export default function ChatView() {
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
+  // Auto-resize textarea
+  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInput(e.target.value);
+    const el = e.target;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 180) + 'px';
+  }, []);
+
   const send = useCallback(async () => {
     const text = input.trim();
     if (!text || generating) return;
@@ -53,6 +67,8 @@ export default function ChatView() {
     let convId = state.activeConversationId;
     if (!convId) { convId = await createConversation(text.slice(0, 50)); setConversation(convId); }
     setInput('');
+    // Reset textarea height
+    if (inputRef.current) inputRef.current.style.height = '';
     const userMsgId = crypto.randomUUID();
     const asstMsgId = crypto.randomUUID();
     const now = Date.now();
@@ -110,66 +126,66 @@ export default function ChatView() {
 
       {/* Messages */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto">
-        <div className="max-w-[720px] mx-auto px-5 py-8 space-y-6">
+        <div className="max-w-[720px] mx-auto px-6 py-6">
           {messages.length === 0 && <EmptyState onSend={(t) => setInput(t)} />}
-          {messages.map((msg) => (
-            <MessageBubble key={msg.id} message={msg} />
-          ))}
+          <div className="space-y-1">
+            {messages.map((msg) => (
+              <MessageBubble key={msg.id} message={msg} />
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* Input area */}
-      <div className="border-t border-border bg-card/50">
-        <div className="max-w-[720px] mx-auto px-5 py-4">
-          <div className="relative">
+      {/* ---- Input area ---- */}
+      <div className="border-t border-border bg-card/40">
+        <div className="max-w-[720px] mx-auto px-6 py-3">
+          <div className="flex items-end gap-2">
             <textarea
               ref={inputRef}
               placeholder="Message LocalDoc AI…"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={handleInputChange}
               onKeyDown={handleKeyDown}
               disabled={generating}
               rows={1}
               className="
-                w-full min-h-[48px] max-h-[180px] resize-none
+                flex-1 min-h-[44px] max-h-[180px] resize-none
                 bg-muted border border-border rounded-lg
-                pl-4 pr-12 py-3
+                px-4 py-2.5
                 text-[13px] leading-relaxed text-foreground
                 placeholder:text-muted-foreground
                 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20
-                focus:shadow-[0_0_15px_oklch(0.65_0.20_255_/_8%)]
+                focus:shadow-[0_0_12px_oklch(0.65_0.20_255_/_6%)]
                 disabled:opacity-40
                 transition-all duration-200
               "
             />
-            <div className="absolute right-2.5 bottom-2">
-              {generating ? (
-                <button
-                  onClick={handleCancel}
-                  className="size-8 flex items-center justify-center rounded-md bg-destructive/15 text-destructive hover:bg-destructive/25 transition-colors"
-                  title="Cancel"
-                >
-                  <Square className="size-3.5" />
-                </button>
-              ) : (
-                <button
-                  onClick={send}
-                  disabled={!input.trim()}
-                  className="
-                    size-8 flex items-center justify-center rounded-md
-                    bg-primary text-primary-foreground
-                    disabled:opacity-25 disabled:cursor-default
-                    hover:brightness-110
-                    transition-all duration-150
-                  "
-                  title="Send (Enter)"
-                >
-                  <ArrowUp className="size-4" />
-                </button>
-              )}
-            </div>
+            {generating ? (
+              <button
+                onClick={handleCancel}
+                className="size-[44px] shrink-0 flex items-center justify-center rounded-lg bg-destructive/15 text-destructive hover:bg-destructive/25 transition-colors"
+                title="Cancel"
+              >
+                <Square className="size-4" />
+              </button>
+            ) : (
+              <button
+                onClick={send}
+                disabled={!input.trim()}
+                className="
+                  size-[44px] shrink-0 flex items-center justify-center rounded-lg
+                  bg-primary text-primary-foreground
+                  disabled:opacity-20 disabled:cursor-default
+                  hover:brightness-110 active:scale-95
+                  transition-all duration-150
+                "
+                title="Send (Enter)"
+              >
+                <ArrowUp className="size-[18px]" />
+              </button>
+            )}
           </div>
-          <p className="text-[10px] text-muted-foreground mt-2 text-center tracking-wide">
+          <p className="text-[10px] text-muted-foreground mt-2.5 text-center tracking-wide">
             Runs locally on your device · No data leaves your browser
           </p>
         </div>
@@ -190,46 +206,71 @@ const MessageBubble = React.memo(function MessageBubble({ message }: { message: 
     setTimeout(() => setCopied(false), 2000);
   }, [message.text]);
 
+  const timeStr = useMemo(() => formatTime(message.createdAt), [message.createdAt]);
+
+  // ---- User message ----
   if (isUser) {
     return (
-      <div className="flex justify-end" style={{ animation: 'fade-in-up 0.2s ease-out' }}>
-        <div className="max-w-[85%] bg-primary/15 border border-primary/20 rounded-lg rounded-br-sm px-4 py-3">
-          <p className="text-[13px] leading-relaxed text-foreground whitespace-pre-wrap">{message.text}</p>
+      <div className="py-4 animate-msg-in">
+        {/* Header */}
+        <div className="flex items-center gap-2 mb-2">
+          <div className="size-6 rounded-md bg-accent border border-border flex items-center justify-center">
+            <User className="size-3 text-muted-foreground" />
+          </div>
+          <span className="text-[12px] font-semibold text-foreground">You</span>
+          <span className="text-[10px] text-muted-foreground tabular-nums">{timeStr}</span>
+        </div>
+        {/* Body */}
+        <div className="pl-8">
+          <p className="text-[13px] leading-[1.75] text-foreground whitespace-pre-wrap">{message.text}</p>
         </div>
       </div>
     );
   }
 
+  // ---- Assistant message ----
   return (
-    <div className="flex gap-3" style={{ animation: 'fade-in-up 0.25s ease-out' }}>
-      <div className="size-7 rounded-md bg-primary/15 border border-primary/20 flex items-center justify-center shrink-0 mt-0.5">
-        <Sparkles className="size-3.5 text-primary" />
+    <div className="py-4 animate-msg-in">
+      {/* Header */}
+      <div className="flex items-center gap-2 mb-2">
+        <div className="size-6 rounded-md bg-primary/15 border border-primary/20 flex items-center justify-center">
+          <Sparkles className="size-3 text-primary" />
+        </div>
+        <span className="text-[12px] font-semibold text-foreground">LocalDoc AI</span>
+        <span className="text-[10px] text-muted-foreground tabular-nums">{timeStr}</span>
+        {message.isStreaming && (
+          <span className="text-[9px] text-primary font-semibold uppercase tracking-wider ml-1">Generating</span>
+        )}
       </div>
-      <div className="flex-1 min-w-0">
-        <div className="text-[13px] leading-[1.7]">
+      {/* Body */}
+      <div className="pl-8">
+        <div className="text-[13px] leading-[1.75]">
           {message.text ? (
             <Markdown text={message.text} />
           ) : (
             <div className="flex gap-1.5 py-2">
-              <div className="size-1.5 rounded-full bg-primary/40 animate-bounce [animation-delay:0ms]" />
-              <div className="size-1.5 rounded-full bg-primary/40 animate-bounce [animation-delay:150ms]" />
-              <div className="size-1.5 rounded-full bg-primary/40 animate-bounce [animation-delay:300ms]" />
+              <div className="size-1.5 rounded-full bg-primary/50 animate-bounce [animation-delay:0ms]" />
+              <div className="size-1.5 rounded-full bg-primary/50 animate-bounce [animation-delay:150ms]" />
+              <div className="size-1.5 rounded-full bg-primary/50 animate-bounce [animation-delay:300ms]" />
             </div>
           )}
         </div>
 
-        {/* Actions */}
+        {/* Actions row */}
         {message.text && !message.isStreaming && (
-          <div className="flex items-center gap-3 mt-2">
+          <div className="flex items-center gap-3 mt-2 pt-1 border-t border-border/50">
             <button
               onClick={handleCopy}
-              className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded hover:bg-accent"
+              className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors py-1 px-1.5 rounded hover:bg-accent"
               title="Copy"
             >
-              {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
+              {copied
+                ? <><Check className="size-3" /><span className="text-emerald-400">Copied</span></>
+                : <><Copy className="size-3" /><span>Copy</span></>
+              }
             </button>
             {message.tokensPerSecond != null && (
-              <span className="text-[10px] text-muted-foreground tabular-nums tracking-wide">
+              <span className="text-[10px] text-muted-foreground tabular-nums tracking-wide ml-auto">
                 {message.tokensUsed} tok · {message.tokensPerSecond.toFixed(1)} t/s · {message.latencyMs?.toFixed(0)}ms
               </span>
             )}
@@ -251,14 +292,14 @@ const SUGGESTIONS = [
 
 function EmptyState({ onSend }: { onSend: (text: string) => void }) {
   return (
-    <div className="flex flex-col items-center justify-center h-full min-h-[400px] gap-8 text-center py-16">
-      <div className="space-y-3">
+    <div className="flex flex-col items-center justify-center h-full min-h-[420px] gap-8 text-center py-16">
+      <div className="space-y-4">
         <div className="size-12 rounded-xl bg-primary/15 border border-primary/20 flex items-center justify-center mx-auto">
           <Sparkles className="size-6 text-primary" />
         </div>
         <div>
           <h2 className="text-[16px] font-semibold tracking-tight text-foreground">LocalDoc AI</h2>
-          <p className="text-[12px] text-muted-foreground mt-1 tracking-wide">
+          <p className="text-[12px] text-muted-foreground mt-1.5 tracking-wide">
             On-device AI. Private. Offline. Yours.
           </p>
         </div>
@@ -273,7 +314,8 @@ function EmptyState({ onSend }: { onSend: (text: string) => void }) {
               border border-border bg-card
               text-[12px] leading-relaxed text-muted-foreground
               hover:bg-accent hover:text-foreground hover:border-primary/20
-              transition-all duration-200
+              active:scale-[0.98]
+              transition-all duration-150
             "
           >
             {s}

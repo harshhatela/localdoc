@@ -1,5 +1,5 @@
 /**
- * Markdown renderer — visible code blocks, readable text, proper contrast.
+ * Markdown renderer — polished code blocks, refined spacing, heading support.
  */
 
 import React from 'react';
@@ -12,7 +12,7 @@ interface MarkdownProps {
 export const Markdown = React.memo(function Markdown({ text, className = '' }: MarkdownProps) {
   const blocks = parseBlocks(text);
   return (
-    <div className={className}>
+    <div className={`space-y-3 ${className}`}>
       {blocks.map((block, i) => renderBlock(block, i))}
     </div>
   );
@@ -20,6 +20,7 @@ export const Markdown = React.memo(function Markdown({ text, className = '' }: M
 
 type Block =
   | { type: 'code'; lang: string; content: string }
+  | { type: 'heading'; level: number; content: string }
   | { type: 'paragraph'; content: string }
   | { type: 'list'; items: string[]; ordered: boolean };
 
@@ -31,6 +32,7 @@ function parseBlocks(text: string): Block[] {
   while (i < lines.length) {
     const line = lines[i];
 
+    // Fenced code blocks
     if (line.trimStart().startsWith('```')) {
       const lang = line.trimStart().slice(3).trim();
       const codeLines: string[] = [];
@@ -44,6 +46,15 @@ function parseBlocks(text: string): Block[] {
       continue;
     }
 
+    // Headings
+    const headingMatch = line.match(/^(#{1,4})\s+(.+)/);
+    if (headingMatch) {
+      blocks.push({ type: 'heading', level: headingMatch[1].length, content: headingMatch[2] });
+      i++;
+      continue;
+    }
+
+    // Unordered list
     if (/^\s*[-*]\s/.test(line)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*[-*]\s/.test(lines[i])) {
@@ -54,6 +65,7 @@ function parseBlocks(text: string): Block[] {
       continue;
     }
 
+    // Ordered list
     if (/^\s*\d+\.\s/.test(line)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*\d+\.\s/.test(lines[i])) {
@@ -64,10 +76,19 @@ function parseBlocks(text: string): Block[] {
       continue;
     }
 
+    // Blank line
     if (line.trim() === '') { i++; continue; }
 
+    // Paragraph
     const paraLines: string[] = [];
-    while (i < lines.length && lines[i].trim() !== '' && !lines[i].trimStart().startsWith('```') && !/^\s*[-*]\s/.test(lines[i]) && !/^\s*\d+\.\s/.test(lines[i])) {
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !lines[i].trimStart().startsWith('```') &&
+      !lines[i].match(/^#{1,4}\s/) &&
+      !/^\s*[-*]\s/.test(lines[i]) &&
+      !/^\s*\d+\.\s/.test(lines[i])
+    ) {
       paraLines.push(lines[i]);
       i++;
     }
@@ -81,17 +102,30 @@ function renderBlock(block: Block, key: number): React.ReactNode {
   switch (block.type) {
     case 'code':
       return <CodeBlock key={key} lang={block.lang} code={block.content} />;
+    case 'heading': {
+      const sizes: Record<number, string> = {
+        1: 'text-[15px] font-bold',
+        2: 'text-[14px] font-semibold',
+        3: 'text-[13px] font-semibold',
+        4: 'text-[13px] font-medium',
+      };
+      return (
+        <div key={key} className={`${sizes[block.level] || sizes[3]} text-foreground leading-snug`}>
+          {renderInline(block.content)}
+        </div>
+      );
+    }
     case 'paragraph':
       return (
-        <p key={key} className="text-[13px] leading-[1.75] text-foreground mb-3 last:mb-0">
+        <p key={key} className="text-[13px] leading-[1.75] text-foreground">
           {renderInline(block.content)}
         </p>
       );
     case 'list': {
       const Tag = block.ordered ? 'ol' : 'ul';
       return (
-        <Tag key={key} className={`text-[13px] leading-[1.75] mb-3 last:mb-0 space-y-1.5 ${block.ordered ? 'list-decimal' : 'list-disc'} pl-5 text-foreground`}>
-          {block.items.map((item, j) => <li key={j}>{renderInline(item)}</li>)}
+        <Tag key={key} className={`text-[13px] leading-[1.75] space-y-1 ${block.ordered ? 'list-decimal' : 'list-disc'} pl-5 text-foreground marker:text-muted-foreground`}>
+          {block.items.map((item, j) => <li key={j} className="pl-1">{renderInline(item)}</li>)}
         </Tag>
       );
     }
@@ -99,6 +133,7 @@ function renderBlock(block: Block, key: number): React.ReactNode {
 }
 
 function renderInline(text: string): React.ReactNode {
+  // Split on inline code first
   const parts = text.split(/(`[^`]+`)/g);
   return parts.map((part, i) => {
     if (part.startsWith('`') && part.endsWith('`')) {
@@ -108,6 +143,7 @@ function renderInline(text: string): React.ReactNode {
         </code>
       );
     }
+    // Handle bold
     let processed: React.ReactNode = part;
     const boldParts = part.split(/(\*\*[^*]+\*\*)/g);
     if (boldParts.length > 1) {
@@ -131,22 +167,44 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const lineCount = code.split('\n').length;
+
   return (
-    <div className="rounded-lg border border-border bg-muted overflow-hidden mb-4 last:mb-0">
-      <div className="flex items-center justify-between px-4 py-2 bg-accent border-b border-border">
-        <span className="text-[11px] uppercase tracking-[0.06em] text-muted-foreground font-semibold">
-          {lang || 'code'}
-        </span>
+    <div className="rounded-lg border border-border bg-[#0c0e13] overflow-hidden group">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 h-9 bg-[#10131a] border-b border-border">
+        <div className="flex items-center gap-2">
+          <div className="flex gap-1">
+            <div className="size-2 rounded-full bg-muted-foreground/20" />
+            <div className="size-2 rounded-full bg-muted-foreground/20" />
+            <div className="size-2 rounded-full bg-muted-foreground/20" />
+          </div>
+          <span className="text-[10px] uppercase tracking-[0.08em] text-muted-foreground font-semibold ml-1">
+            {lang || 'code'}
+          </span>
+        </div>
         <button
           onClick={handleCopy}
-          className="text-[11px] text-muted-foreground hover:text-foreground transition-colors px-2 py-0.5 rounded hover:bg-muted"
+          className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded hover:bg-white/5 opacity-0 group-hover:opacity-100 focus:opacity-100"
         >
-          {copied ? '✓ Copied' : 'Copy'}
+          {copied
+            ? <><span className="text-emerald-400">✓ Copied</span></>
+            : <><span>Copy</span></>
+          }
         </button>
       </div>
-      <pre className="px-4 py-3 overflow-x-auto text-[12px] leading-[1.7]">
-        <code className="font-mono text-foreground">{code}</code>
-      </pre>
+      {/* Code body */}
+      <div className="overflow-x-auto">
+        <pre className="px-4 py-3 text-[12px] leading-[1.7]">
+          <code className="font-mono text-foreground/90">{code}</code>
+        </pre>
+      </div>
+      {/* Footer — line count */}
+      {lineCount > 3 && (
+        <div className="px-4 py-1 text-[9px] text-muted-foreground/50 border-t border-border/50 tabular-nums">
+          {lineCount} lines
+        </div>
+      )}
     </div>
   );
 }
