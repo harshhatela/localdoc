@@ -5,6 +5,7 @@ import { useModelLoader } from '../hooks/useModelLoader';
 import { ModelBanner } from './ModelBanner';
 
 interface Message {
+  id: string;
   role: 'user' | 'assistant';
   text: string;
   stats?: { tokens: number; tokPerSec: number; latencyMs: number };
@@ -34,56 +35,54 @@ export function ChatTab() {
     }
 
     setInput('');
-    setMessages((prev) => [...prev, { role: 'user', text }]);
+    const userMsgId = crypto.randomUUID();
+    const asstMsgId = crypto.randomUUID();
+    
+    setMessages((prev) => [
+      ...prev, 
+      { id: userMsgId, role: 'user', text },
+      { id: asstMsgId, role: 'assistant', text: '' }
+    ]);
     setGenerating(true);
-
-    // Add empty assistant message for streaming
-    const assistantIdx = messages.length + 1;
-    setMessages((prev) => [...prev, { role: 'assistant', text: '' }]);
 
     try {
       const { stream, result: resultPromise, cancel } = await TextGeneration.generateStream(text, {
-        maxTokens: 512,
-        temperature: 0.7,
+        systemPrompt: "You are LocalDoc AI, an intelligent and helpful assistant. Answer strictly, concisely, and immediately. Do not add unrequested code formatting or comments and avoid chatty filler text.",
+        maxTokens: 256,
+        temperature: 0.1,
       });
       cancelRef.current = cancel;
 
       let accumulated = '';
       for await (const token of stream) {
         accumulated += token;
-        setMessages((prev) => {
-          const updated = [...prev];
-          updated[assistantIdx] = { role: 'assistant', text: accumulated };
-          return updated;
-        });
+        setMessages((prev) => 
+          prev.map(m => m.id === asstMsgId ? { ...m, text: accumulated } : m)
+        );
       }
 
       const result = await resultPromise;
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[assistantIdx] = {
-          role: 'assistant',
+      setMessages((prev) => 
+        prev.map(m => m.id === asstMsgId ? {
+          ...m,
           text: result.text || accumulated,
           stats: {
             tokens: result.tokensUsed,
             tokPerSec: result.tokensPerSecond,
             latencyMs: result.latencyMs,
           },
-        };
-        return updated;
-      });
+        } : m)
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[assistantIdx] = { role: 'assistant', text: `Error: ${msg}` };
-        return updated;
-      });
+      setMessages((prev) => 
+        prev.map(m => m.id === asstMsgId ? { ...m, text: `Error: ${msg}` } : m)
+      );
     } finally {
       cancelRef.current = null;
       setGenerating(false);
     }
-  }, [input, generating, messages.length, loader]);
+  }, [input, generating, loader]);
 
   const handleCancel = () => {
     cancelRef.current?.();
@@ -106,8 +105,8 @@ export function ChatTab() {
             <p>Type a message below to chat with on-device AI</p>
           </div>
         )}
-        {messages.map((msg, i) => (
-          <div key={i} className={`message message-${msg.role}`}>
+        {messages.map((msg) => (
+          <div key={msg.id} className={`message message-${msg.role}`}>
             <div className="message-bubble">
               <p>{msg.text || '...'}</p>
               {msg.stats && (

@@ -62,9 +62,14 @@ export function useModelLoader(category: ModelCategory, coexist = false): ModelL
         setProgress(1);
       }
 
-      // Load
+      // Load with optimized context and threads for speed
       setState('loading');
-      const ok = await ModelManager.loadModel(model.id, { coexist });
+      const loadOptions: any = { coexist, contextSize: 512 };
+      if (typeof navigator !== 'undefined') {
+        loadOptions.threads = Math.max(1, navigator.hardwareConcurrency - 1);
+      }
+      
+      const ok = await ModelManager.loadModel(model.id, loadOptions);
       if (ok) {
         setState('ready');
         return true;

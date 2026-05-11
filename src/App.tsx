@@ -13,6 +13,11 @@ export function App() {
   const [activeTab, setActiveTab] = useState<Tab>('chat');
 
   useEffect(() => {
+    // Request persistent storage to keep AI models downloaded permanently
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(console.error);
+    }
+    
     initSDK()
       .then(() => setSdkReady(true))
       .catch((err) => setSdkError(err instanceof Error ? err.message : String(err)));
@@ -42,7 +47,7 @@ export function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>RunAnywhere AI</h1>
+        <h1>LocalDoc AI</h1>
         {accel && <span className="badge">{accel === 'webgpu' ? 'WebGPU' : 'CPU'}</span>}
       </header>
 
