@@ -23,17 +23,29 @@ export default function DocumentsView() {
     if (!files || files.length === 0) return;
     setUploading(true); setError(null); setUploadProgress(0);
     try {
+      const provider = (await import('@/services/embeddings')).getEmbeddingProvider();
+
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         setUploadProgress(((i) / files.length) * 100);
         const isPdf = file.name.endsWith('.pdf');
         const isTxt = file.name.endsWith('.txt') || file.name.endsWith('.md');
         if (!isPdf && !isTxt) { setError(`Unsupported: ${file.name}`); continue; }
+        
         const parsed = isPdf ? await parsePDF(file) : await parseTextFile(file);
+        
+        // Generate embeddings for all chunks
+        const embeddings = await provider.embedBatch(parsed.chunks);
+        
         const docId = crypto.randomUUID();
         await addDocument(
           { id: docId, name: parsed.name, type: isPdf ? 'pdf' : file.name.endsWith('.md') ? 'markdown' : 'text', totalPages: parsed.totalPages, wordCount: parsed.wordCount, sizeBytes: file.size, createdAt: Date.now() },
-          parsed.chunks.map((text, index) => ({ documentId: docId, index, text }))
+          parsed.chunks.map((text, index) => ({ 
+            documentId: docId, 
+            index, 
+            text,
+            embeddingJson: JSON.stringify(Array.from(embeddings[index]))
+          }))
         );
         setUploadProgress(((i + 1) / files.length) * 100);
       }

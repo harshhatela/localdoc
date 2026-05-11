@@ -86,4 +86,4 @@ export interface DeviceCapabilities {
 }
 
 // ---- Navigation ----
-export type AppView = 'chat' | 'vision' | 'voice' | 'tools' | 'documents' | 'settings';
+export type AppView = 'chat' | 'vision' | 'voice' | 'tools' | 'documents' | 'models' | 'settings';

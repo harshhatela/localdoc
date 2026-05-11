@@ -9,7 +9,7 @@ import { useOnlineStatus } from '@/shared/hooks/useOnlineStatus';
 import { getConversations, createConversation, deleteConversation, type DBConversation } from '@/services/persistence';
 import { getAccelerationMode } from '@/services/runanywhere';
 import {
-  MessageSquare, Eye, Mic, Wrench, FileText, Settings,
+  MessageSquare, Eye, Mic, Wrench, FileText, Settings, Layers,
   Plus, Trash2, PanelLeftClose, PanelLeft, Wifi, WifiOff,
   Cpu, Zap,
 } from 'lucide-react';
@@ -20,8 +20,9 @@ const NAV_ITEMS: { view: AppView; label: string; icon: React.ElementType }[] = [
   { view: 'chat', label: 'Chat', icon: MessageSquare },
   { view: 'vision', label: 'Vision', icon: Eye },
   { view: 'voice', label: 'Voice', icon: Mic },
-  { view: 'tools', label: 'Tools', icon: Wrench },
   { view: 'documents', label: 'Documents', icon: FileText },
+  { view: 'models', label: 'Models', icon: Layers },
+  { view: 'tools', label: 'Tools', icon: Wrench },
   { view: 'settings', label: 'Settings', icon: Settings },
 ];
 

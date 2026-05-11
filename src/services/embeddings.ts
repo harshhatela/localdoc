@@ -1,54 +1,83 @@
 /**
- * Embeddings abstraction layer for future semantic search.
- * Currently provides a TF-IDF-like keyword matching fallback.
- * Designed to be replaced with ONNX embeddings when available.
+ * Embeddings abstraction layer using ONNX / @xenova/transformers via WebWorker.
  */
 
 export interface EmbeddingProvider {
   embed(text: string): Promise<Float32Array>;
   embedBatch(texts: string[]): Promise<Float32Array[]>;
-  similarity(a: Float32Array, b: Float32Array): number;
+  similarity(a: Float32Array | number[], b: Float32Array | number[]): number;
 }
 
-/**
- * Keyword-based similarity — serves as a fallback until
- * a real embedding model is integrated.
- */
-export class KeywordEmbeddingProvider implements EmbeddingProvider {
-  private vocabulary: Map<string, number> = new Map();
-  private nextId = 0;
+export class WorkerEmbeddingProvider implements EmbeddingProvider {
+  private worker: Worker | null = null;
+  private isInitializing = false;
+  private pendingRequests: Map<string, { resolve: (val: any) => void, reject: (err: any) => void }> = new Map();
+
+  private initWorker(): Promise<void> {
+    if (this.worker) return Promise.resolve();
+    if (this.isInitializing) return new Promise((resolve) => setTimeout(resolve, 100)); // wait loop hack
+
+    this.isInitializing = true;
+    
+    return new Promise((resolve, reject) => {
+      this.worker = new Worker(new URL('../workers/embedding-worker.ts', import.meta.url), {
+        type: 'module'
+      });
+
+      this.worker.onmessage = (e) => {
+        const { id, type, data, error } = e.data;
+        
+        if (type === 'ready') {
+          this.isInitializing = false;
+          resolve();
+          return;
+        }
+
+        if (id && this.pendingRequests.has(id)) {
+          const { resolve: res, reject: rej } = this.pendingRequests.get(id)!;
+          this.pendingRequests.delete(id);
+          
+          if (type === 'error') {
+            rej(new Error(error));
+          } else if (type === 'result') {
+            res(new Float32Array(data));
+          }
+        }
+      };
+
+      this.worker.onerror = (err) => {
+        this.isInitializing = false;
+        reject(err);
+      };
+
+      this.worker.postMessage({ id: 'init-0', type: 'init' });
+    });
+  }
 
   async embed(text: string): Promise<Float32Array> {
-    const words = this.tokenize(text);
-    const vec = new Float32Array(1000); // Fixed sparse vector
-    for (const word of words) {
-      if (!this.vocabulary.has(word)) {
-        this.vocabulary.set(word, this.nextId++ % 1000);
-      }
-      const idx = this.vocabulary.get(word)!;
-      vec[idx] += 1;
-    }
-    // Normalize
-    const norm = Math.sqrt(vec.reduce((s, v) => s + v * v, 0));
-    if (norm > 0) for (let i = 0; i < vec.length; i++) vec[i] /= norm;
-    return vec;
+    await this.initWorker();
+    
+    return new Promise((resolve, reject) => {
+      const id = crypto.randomUUID();
+      this.pendingRequests.set(id, { resolve, reject });
+      this.worker!.postMessage({ id, type: 'embed', data: { text } });
+    });
   }
 
   async embedBatch(texts: string[]): Promise<Float32Array[]> {
-    return Promise.all(texts.map(t => this.embed(t)));
+    // Basic sequential batching for now to avoid OOM
+    // @xenova/transformers supports true batching if sent as array, but simple loop is safer for UI
+    const results = [];
+    for (const text of texts) {
+      results.push(await this.embed(text));
+    }
+    return results;
   }
 
-  similarity(a: Float32Array, b: Float32Array): number {
+  similarity(a: Float32Array | number[], b: Float32Array | number[]): number {
     let dot = 0;
     for (let i = 0; i < Math.min(a.length, b.length); i++) dot += a[i] * b[i];
     return dot;
-  }
-
-  private tokenize(text: string): string[] {
-    return text.toLowerCase()
-      .replace(/[^\w\s]/g, ' ')
-      .split(/\s+/)
-      .filter(w => w.length > 2);
   }
 }
 
@@ -56,6 +85,6 @@ export class KeywordEmbeddingProvider implements EmbeddingProvider {
 let _provider: EmbeddingProvider | null = null;
 
 export function getEmbeddingProvider(): EmbeddingProvider {
-  if (!_provider) _provider = new KeywordEmbeddingProvider();
+  if (!_provider) _provider = new WorkerEmbeddingProvider();
   return _provider;
 }

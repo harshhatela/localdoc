@@ -13,9 +13,10 @@ import { ModelBanner } from '@/shared/components/ModelBanner';
 import { Markdown } from '@/shared/components/Markdown';
 import {
   addMessage, getMessages, createConversation,
-  updateConversationTitle, type DBMessage,
+  updateConversationTitle, getDocuments, type DBMessage,
 } from '@/services/persistence';
-import { Square, Copy, Check, Sparkles, ArrowUp, User } from 'lucide-react';
+import { searchAllDocuments } from '@/services/vectorStore';
+import { Square, Copy, Check, Sparkles, ArrowUp, User, BookOpen } from 'lucide-react';
 
 interface LocalMessage extends DBMessage {
   isStreaming?: boolean;
@@ -81,13 +82,33 @@ export default function ChatView() {
       updateConversationTitle(convId, text.length > 40 ? text.slice(0, 40) + '…' : text);
     }
     try {
+      let systemPrompt = "You are LocalDoc AI, an intelligent and helpful assistant. Answer concisely and accurately. Use markdown formatting when appropriate.";
+      
+      const docs = await getDocuments();
+      let contextUsed = false;
+      
+      if (docs.length > 0) {
+        const results = await searchAllDocuments(docs.map(d => d.id), text, 3);
+        if (results.length > 0) {
+          contextUsed = true;
+          systemPrompt += "\n\nContext information from uploaded documents is below.\n--------------------\n";
+          results.forEach((r, i) => {
+            systemPrompt += `Document Chunk ${i + 1}:\n${r.text}\n\n`;
+          });
+          systemPrompt += "--------------------\nGiven the context information and not prior knowledge, answer the user's question. If the answer is not in the context, say you don't know based on the documents.";
+          
+          // Append a small indicator to the user message locally (not stored) to show it used RAG
+          setMessages(prev => prev.map(m => m.id === asstMsgId ? { ...m, text: '> *Searching local documents...*\n\n' } : m));
+        }
+      }
+
       const { stream, result: resultPromise, cancel } = await TextGeneration.generateStream(text, {
-        systemPrompt: "You are LocalDoc AI, an intelligent and helpful assistant. Answer concisely and accurately. Use markdown formatting when appropriate.",
+        systemPrompt,
         maxTokens: state.settings.maxTokens,
         temperature: state.settings.temperature,
       });
       cancelRef.current = cancel;
-      streamBufferRef.current = '';
+      streamBufferRef.current = contextUsed ? '> *Context retrieved from local documents.*\n\n' : '';
       for await (const token of stream) {
         streamBufferRef.current += token;
         if (!rafRef.current) {

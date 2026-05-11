@@ -7,6 +7,7 @@ import { initSDK } from '@/services/runanywhere';
 import { detectCapabilities } from '@/services/capabilities';
 import { ErrorBoundary } from '@/app/ErrorBoundary';
 import { Sidebar, SidebarToggle } from '@/shared/components/Sidebar';
+import { OfflineWarning } from '@/shared/components/OfflineWarning';
 import { Loader2, Zap } from 'lucide-react';
 import { Toaster } from '@/components/ui/sonner';
 
@@ -15,6 +16,7 @@ const VisionView = lazy(() => import('@/features/vision/VisionView'));
 const VoiceView = lazy(() => import('@/features/voice/VoiceView'));
 const ToolsView = lazy(() => import('@/features/tools/ToolsView'));
 const DocumentsView = lazy(() => import('@/features/documents/DocumentsView'));
+const ModelsView = lazy(() => import('@/features/models/ModelsView'));
 const SettingsView = lazy(() => import('@/features/settings/SettingsView'));
 
 function ViewSkeleton() {
@@ -92,6 +94,7 @@ export function App() {
       case 'voice': return <VoiceView />;
       case 'tools': return <ToolsView />;
       case 'documents': return <DocumentsView />;
+      case 'models': return <ModelsView />;
       case 'settings': return <SettingsView />;
       default: return <ChatView />;
     }
@@ -102,7 +105,10 @@ export function App() {
       <div className="flex h-dvh bg-background text-foreground overflow-hidden">
         <Sidebar isOpen={state.sidebarOpen} onToggle={toggleSidebar} />
         {!state.sidebarOpen && <SidebarToggle onClick={toggleSidebar} />}
-        <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+          <div className="absolute top-0 left-0 right-0 z-50">
+            <OfflineWarning />
+          </div>
           <ErrorBoundary>
             <Suspense fallback={<ViewSkeleton />}>
               {renderView()}

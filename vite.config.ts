@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -56,7 +57,39 @@ function copyWasmPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), copyWasmPlugin()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    copyWasmPlugin(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      injectRegister: 'auto',
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,json}'],
+        maximumFileSizeToCacheInBytes: 250 * 1024 * 1024, // 250MB limit for WASM files
+      },
+      manifest: {
+        name: 'LocalDoc AI Workspace',
+        short_name: 'LocalDoc',
+        description: 'Private, offline-first AI operating system',
+        theme_color: '#050607',
+        background_color: '#050607',
+        display: 'standalone',
+        icons: [
+          {
+            src: 'icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+          },
+          {
+            src: 'icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+          },
+        ],
+      },
+    }),
+  ],
   resolve: {
     alias: {
       '@': path.resolve(__dir, './src'),

@@ -28,21 +28,40 @@ export async function searchDocument(
 
   if (chunks.length === 0) return [];
 
+  // Generate embedding for the query ONLY
   const queryEmbedding = await provider.embed(query);
-  const chunkEmbeddings = await provider.embedBatch(chunks.map(c => c.text));
 
-  const scored = chunks.map((chunk, i) => ({
-    chunkId: chunk.id,
-    documentId: chunk.documentId,
-    text: chunk.text,
-    score: provider.similarity(queryEmbedding, chunkEmbeddings[i]),
-    index: chunk.index,
-  }));
+  const scored: SearchResult[] = [];
+
+  // Calculate similarity against stored embeddings
+  for (const chunk of chunks) {
+    let chunkVec: Float32Array;
+    
+    if (chunk.embeddingJson) {
+      // Parse stored vector
+      chunkVec = new Float32Array(JSON.parse(chunk.embeddingJson));
+    } else {
+      // Fallback for older documents (re-embed on the fly)
+      chunkVec = await provider.embed(chunk.text);
+    }
+
+    const score = provider.similarity(queryEmbedding, chunkVec);
+    
+    // Only keep reasonable matches
+    if (score > 0.1) {
+      scored.push({
+        chunkId: chunk.id,
+        documentId: chunk.documentId,
+        text: chunk.text,
+        score,
+        index: chunk.index,
+      });
+    }
+  }
 
   return scored
     .sort((a, b) => b.score - a.score)
-    .slice(0, topK)
-    .filter(r => r.score > 0);
+    .slice(0, topK);
 }
 
 /**

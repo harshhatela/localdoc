@@ -4,8 +4,8 @@
   "description": "100% private, on-device AI workspace",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#050607",
+  "theme_color": "#050607",
   "orientation": "any",
   "categories": ["productivity", "utilities"],
   "icons": [
