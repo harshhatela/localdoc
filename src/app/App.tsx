@@ -1,7 +1,7 @@
 /**
  * Root application layout — polished transitions and ambient depth.
  */
-import { useEffect, lazy, Suspense } from 'react';
+import React, { useEffect, Suspense, lazy, useState } from 'react';
 import { useApp } from '@/store/appStore';
 import { initSDK } from '@/services/runanywhere';
 import { detectCapabilities } from '@/services/capabilities';
@@ -10,11 +10,16 @@ import { Sidebar, SidebarToggle } from '@/shared/components/Sidebar';
 import { OfflineWarning } from '@/shared/components/OfflineWarning';
 import { Loader2, Zap } from 'lucide-react';
 import { Toaster } from '@/components/ui/sonner';
+import { CommandPalette } from '@/features/search/CommandPalette';
+import { RetrievalService, type UnifiedSearchResult } from '@/services/retrievalService';
+import { DiagnosticsPanel } from '@/features/diagnostics/DiagnosticsPanel';
+import { OnboardingView } from '@/features/onboarding/OnboardingView';
+import { getWorkspaces } from '@/services/persistence';
 
 const ChatView = lazy(() => import('@/features/chat/ChatView'));
 const VisionView = lazy(() => import('@/features/vision/VisionView'));
 const VoiceView = lazy(() => import('@/features/voice/VoiceView'));
-const ToolsView = lazy(() => import('@/features/tools/ToolsView'));
+const PromptLibraryView = lazy(() => import('@/features/prompts/PromptLibraryView'));
 const DocumentsView = lazy(() => import('@/features/documents/DocumentsView'));
 const ModelsView = lazy(() => import('@/features/models/ModelsView'));
 const SettingsView = lazy(() => import('@/features/settings/SettingsView'));
@@ -29,6 +34,14 @@ function ViewSkeleton() {
 
 export function App() {
   const { state, dispatch, toggleSidebar } = useApp();
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  useEffect(() => {
+    getWorkspaces().then(ws => {
+      if (ws.length === 0) setShowOnboarding(true);
+    });
+  }, []);
 
   useEffect(() => {
     if (navigator.storage?.persist) navigator.storage.persist().catch(console.error);
@@ -49,6 +62,23 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
+    
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setIsSearchOpen(prev => !prev);
+      }
+    };
+    
+    const handleOpenSearch = () => setIsSearchOpen(true);
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    window.addEventListener('open-search', handleOpenSearch);
+    
+    return () => {
+      window.removeEventListener('keydown', handleGlobalKeyDown);
+      window.removeEventListener('open-search', handleOpenSearch);
+    };
   }, []);
 
   // ---- SDK Error ----
@@ -92,7 +122,7 @@ export function App() {
       case 'chat': return <ChatView />;
       case 'vision': return <VisionView />;
       case 'voice': return <VoiceView />;
-      case 'tools': return <ToolsView />;
+      case 'tools': return <PromptLibraryView />;
       case 'documents': return <DocumentsView />;
       case 'models': return <ModelsView />;
       case 'settings': return <SettingsView />;
@@ -100,8 +130,20 @@ export function App() {
     }
   };
 
+  const handleSearchResultSelect = (result: UnifiedSearchResult) => {
+    if (result.type === 'document-chunk') {
+      dispatch({ type: 'SET_VIEW', view: 'documents' });
+    } else if (result.type === 'prompt-template') {
+      dispatch({ type: 'SET_VIEW', view: 'tools' });
+    } else {
+      dispatch({ type: 'SET_VIEW', view: 'chat' });
+    }
+    // TODO: Ideally we would also open the specific document/chat based on sourceId
+  };
+
   return (
     <>
+      {showOnboarding && <OnboardingView onComplete={() => setShowOnboarding(false)} />}
       <div className="flex h-dvh bg-background text-foreground overflow-hidden">
         <Sidebar isOpen={state.sidebarOpen} onToggle={toggleSidebar} />
         {!state.sidebarOpen && <SidebarToggle onClick={toggleSidebar} />}
@@ -116,7 +158,14 @@ export function App() {
           </ErrorBoundary>
         </main>
       </div>
+      <CommandPalette 
+        workspaceId={state.activeWorkspaceId} 
+        isOpen={isSearchOpen} 
+        onClose={() => setIsSearchOpen(false)} 
+        onSelectResult={handleSearchResultSelect}
+      />
       <Toaster position="bottom-right" toastOptions={{ className: 'text-[12px] font-mono' }} />
+      {state.settings.developerMode && <DiagnosticsPanel />}
     </>
   );
 }

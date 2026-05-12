@@ -64,6 +64,7 @@ export interface AppSettings {
   streamingSpeed: 'normal' | 'fast' | 'instant';
   voiceAutoListen: boolean;
   contextSize: number;
+  developerMode: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -73,6 +74,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   streamingSpeed: 'normal',
   voiceAutoListen: false,
   contextSize: 512,
+  developerMode: false,
 };
 
 // ---- Capabilities ----

@@ -13,6 +13,7 @@ interface AppState {
   view: AppView;
   sidebarOpen: boolean;
   activeConversationId: string | null;
+  activeWorkspaceId: string;
   settings: AppSettings;
   capabilities: DeviceCapabilities | null;
   sdkReady: boolean;
@@ -24,6 +25,7 @@ const initialState: AppState = {
   view: 'chat',
   sidebarOpen: true,
   activeConversationId: null,
+  activeWorkspaceId: 'default',
   settings: DEFAULT_SETTINGS,
   capabilities: null,
   sdkReady: false,
@@ -38,6 +40,7 @@ type AppAction =
   | { type: 'TOGGLE_SIDEBAR' }
   | { type: 'SET_SIDEBAR'; open: boolean }
   | { type: 'SET_CONVERSATION'; id: string | null }
+  | { type: 'SET_WORKSPACE'; id: string }
   | { type: 'SET_SETTINGS'; settings: Partial<AppSettings> }
   | { type: 'SET_CAPABILITIES'; capabilities: DeviceCapabilities }
   | { type: 'SET_SDK_READY' }
@@ -54,6 +57,8 @@ function reducer(state: AppState, action: AppAction): AppState {
       return { ...state, sidebarOpen: action.open };
     case 'SET_CONVERSATION':
       return { ...state, activeConversationId: action.id };
+    case 'SET_WORKSPACE':
+      return { ...state, activeWorkspaceId: action.id, activeConversationId: null };
     case 'SET_SETTINGS':
       return { ...state, settings: { ...state.settings, ...action.settings } };
     case 'SET_CAPABILITIES':
@@ -77,6 +82,7 @@ interface AppContextValue {
   setView: (view: AppView) => void;
   toggleSidebar: () => void;
   setConversation: (id: string | null) => void;
+  setWorkspace: (id: string) => void;
   updateSettings: (settings: Partial<AppSettings>) => void;
 }
 
@@ -88,10 +94,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setView = useCallback((view: AppView) => dispatch({ type: 'SET_VIEW', view }), []);
   const toggleSidebar = useCallback(() => dispatch({ type: 'TOGGLE_SIDEBAR' }), []);
   const setConversation = useCallback((id: string | null) => dispatch({ type: 'SET_CONVERSATION', id }), []);
+  const setWorkspace = useCallback((id: string) => dispatch({ type: 'SET_WORKSPACE', id }), []);
   const updateSettings = useCallback((s: Partial<AppSettings>) => dispatch({ type: 'SET_SETTINGS', settings: s }), []);
 
   return (
-    <AppContext.Provider value={{ state, dispatch, setView, toggleSidebar, setConversation, updateSettings }}>
+    <AppContext.Provider value={{ state, dispatch, setView, toggleSidebar, setConversation, setWorkspace, updateSettings }}>
       {children}
     </AppContext.Provider>
   );

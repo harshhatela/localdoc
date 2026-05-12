@@ -29,6 +29,7 @@ export class WorkerEmbeddingProvider implements EmbeddingProvider {
         
         if (type === 'ready') {
           this.isInitializing = false;
+          import('./diagnostics').then(d => d.diagnostics.updateMetrics({ workerActive: true }));
           resolve();
           return;
         }

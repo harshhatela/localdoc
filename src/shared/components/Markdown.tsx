@@ -143,17 +143,50 @@ function renderInline(text: string): React.ReactNode {
         </code>
       );
     }
-    // Handle bold
+    // Handle citations [Doc X]
     let processed: React.ReactNode = part;
-    const boldParts = part.split(/(\*\*[^*]+\*\*)/g);
-    if (boldParts.length > 1) {
-      processed = boldParts.map((bp, j) => {
-        if (bp.startsWith('**') && bp.endsWith('**')) {
-          return <strong key={j} className="font-semibold text-foreground">{bp.slice(2, -2)}</strong>;
+    const citeParts = part.split(/(\[Doc \d+\])/g);
+    if (citeParts.length > 1) {
+      processed = citeParts.map((cp, k) => {
+        if (cp.match(/^\[Doc \d+\]$/)) {
+          return (
+            <span key={k} className="inline-flex items-center justify-center px-1.5 py-0.5 ml-1 rounded-sm bg-primary/10 text-primary border border-primary/20 text-[9px] font-bold uppercase tracking-wider cursor-pointer hover:bg-primary/20 transition-colors" title="View Source">
+              {cp.slice(1, -1)}
+            </span>
+          );
         }
-        return bp;
+        return cp;
       });
     }
+
+    // Handle bold inside processed parts
+    if (Array.isArray(processed)) {
+      processed = processed.map((p, k) => {
+        if (typeof p === 'string') {
+          const boldParts = p.split(/(\*\*[^*]+\*\*)/g);
+          if (boldParts.length > 1) {
+            return boldParts.map((bp, j) => {
+              if (bp.startsWith('**') && bp.endsWith('**')) {
+                return <strong key={`${k}-${j}`} className="font-semibold text-foreground">{bp.slice(2, -2)}</strong>;
+              }
+              return bp;
+            });
+          }
+        }
+        return p;
+      });
+    } else if (typeof processed === 'string') {
+      const boldParts = processed.split(/(\*\*[^*]+\*\*)/g);
+      if (boldParts.length > 1) {
+        processed = boldParts.map((bp, j) => {
+          if (bp.startsWith('**') && bp.endsWith('**')) {
+            return <strong key={j} className="font-semibold text-foreground">{bp.slice(2, -2)}</strong>;
+          }
+          return bp;
+        });
+      }
+    }
+
     return <React.Fragment key={i}>{processed}</React.Fragment>;
   });
 }

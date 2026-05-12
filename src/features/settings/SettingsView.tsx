@@ -5,9 +5,11 @@ import { useTheme } from '@/shared/hooks/useTheme';
 import { useApp } from '@/store/appStore';
 import { detectCapabilities } from '@/services/capabilities';
 import { getAccelerationMode } from '@/services/runanywhere';
-import { Sun, Moon, Monitor, Cpu, Gauge, Info, Zap, CheckCircle2, XCircle } from 'lucide-react';
+import { Sun, Moon, Monitor, Cpu, Gauge, Info, Zap, CheckCircle2, XCircle, SlidersHorizontal, History, Code2 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import type { DeviceCapabilities } from '@/shared/types';
+import { RetrievalControls } from './RetrievalControls';
+import { MemoryInspector } from '@/features/memory/MemoryInspector';
 
 export default function SettingsView() {
   const { theme, setTheme } = useTheme();
@@ -29,29 +31,54 @@ export default function SettingsView() {
 
         <div>
           <h2 className="text-[16px] font-semibold tracking-tight text-foreground">Settings</h2>
-          <p className="text-[12px] text-muted-foreground mt-1">Configure your workspace</p>
+          <p className="text-[12px] text-muted-foreground mt-1">Configure your workspace and app preferences</p>
         </div>
 
-        {/* Appearance */}
-        <Section icon={Sun} title="Appearance">
-          <div className="flex gap-2">
-            {themeOptions.map(opt => (
+        {/* Workspace Retrieval */}
+        <Section icon={SlidersHorizontal} title="Workspace Retrieval">
+          <RetrievalControls workspaceId={state.activeWorkspaceId} />
+        </Section>
+
+        {/* Semantic Memory Inspector - Only in Developer Mode */}
+        {state.settings.developerMode && (
+          <Section icon={History} title="Semantic Memory">
+            <MemoryInspector workspaceId={state.activeWorkspaceId} />
+          </Section>
+        )}
+
+        {/* Appearance & Developer */}
+        <Section icon={Sun} title="Preferences">
+          <div className="space-y-4">
+            <div className="flex gap-2">
+              {themeOptions.map(opt => (
+                <button
+                  key={opt.value}
+                  onClick={() => setTheme(opt.value)}
+                  className={`
+                    flex items-center gap-2 px-4 py-2 rounded-md text-[12px] font-medium flex-1 justify-center
+                    border transition-colors duration-150
+                    ${theme === opt.value
+                      ? 'bg-primary/15 text-primary border-primary/30'
+                      : 'text-muted-foreground border-border bg-muted hover:bg-accent hover:text-foreground'
+                    }
+                  `}
+                >
+                  <opt.icon className="size-3.5" />
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            
+            <div className="border-t border-border" />
+            
+            <SettingRow label="Developer Mode" description="Show granular AI context, retrieval traces, and embeddings.">
               <button
-                key={opt.value}
-                onClick={() => setTheme(opt.value)}
-                className={`
-                  flex items-center gap-2 px-4 py-2 rounded-md text-[12px] font-medium flex-1 justify-center
-                  border transition-colors duration-150
-                  ${theme === opt.value
-                    ? 'bg-primary/15 text-primary border-primary/30'
-                    : 'text-muted-foreground border-border bg-muted hover:bg-accent hover:text-foreground'
-                  }
-                `}
+                onClick={() => updateSettings({ developerMode: !state.settings.developerMode })}
+                className={`w-10 h-5 rounded-full p-0.5 transition-colors ${state.settings.developerMode ? 'bg-primary' : 'bg-muted border border-border/50'}`}
               >
-                <opt.icon className="size-3.5" />
-                {opt.label}
+                <div className={`size-4 rounded-full bg-foreground shadow-sm transition-transform ${state.settings.developerMode ? 'translate-x-5' : 'translate-x-0'}`} />
               </button>
-            ))}
+            </SettingRow>
           </div>
         </Section>
 

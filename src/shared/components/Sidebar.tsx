@@ -6,12 +6,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useApp } from '@/store/appStore';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useOnlineStatus } from '@/shared/hooks/useOnlineStatus';
-import { getConversations, createConversation, deleteConversation, type DBConversation } from '@/services/persistence';
+import { getConversations, createConversation, deleteConversation, getWorkspaces, createWorkspace, type DBConversation, type DBWorkspace } from '@/services/persistence';
 import { getAccelerationMode } from '@/services/runanywhere';
 import {
   MessageSquare, Eye, Mic, Wrench, FileText, Settings, Layers,
   Plus, Trash2, PanelLeftClose, PanelLeft, Wifi, WifiOff,
-  Cpu, Zap,
+  Cpu, Zap, FolderDot, Sparkles, Search
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { AppView } from '@/shared/types';
@@ -22,7 +22,7 @@ const NAV_ITEMS: { view: AppView; label: string; icon: React.ElementType }[] = [
   { view: 'voice', label: 'Voice', icon: Mic },
   { view: 'documents', label: 'Documents', icon: FileText },
   { view: 'models', label: 'Models', icon: Layers },
-  { view: 'tools', label: 'Tools', icon: Wrench },
+  { view: 'tools', label: 'Prompts', icon: Sparkles },
   { view: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -32,24 +32,44 @@ interface SidebarProps {
 }
 
 export const Sidebar = React.memo(function Sidebar({ isOpen, onToggle }: SidebarProps) {
-  const { state, setView, setConversation } = useApp();
+  const { state, setView, setConversation, setWorkspace } = useApp();
   const online = useOnlineStatus();
   const [conversations, setConversations] = useState<DBConversation[]>([]);
+  const [workspaces, setWorkspaces] = useState<DBWorkspace[]>([]);
   const accel = getAccelerationMode();
 
   const refreshConversations = useCallback(async () => {
-    const convos = await getConversations();
+    const convos = await getConversations(state.activeWorkspaceId);
     setConversations(convos);
+  }, [state.activeWorkspaceId]);
+
+  const refreshWorkspaces = useCallback(async () => {
+    const ws = await getWorkspaces();
+    setWorkspaces(ws);
   }, []);
 
-  useEffect(() => { refreshConversations(); }, [refreshConversations, state.activeConversationId]);
+  useEffect(() => { 
+    refreshWorkspaces(); 
+  }, [refreshWorkspaces]);
+
+  useEffect(() => { 
+    refreshConversations(); 
+  }, [refreshConversations, state.activeConversationId]);
+
+  const handleNewWorkspace = useCallback(async () => {
+    const name = prompt('Enter workspace name:');
+    if (!name?.trim()) return;
+    const id = await createWorkspace(name.trim());
+    await refreshWorkspaces();
+    setWorkspace(id);
+  }, [setWorkspace, refreshWorkspaces]);
 
   const handleNewChat = useCallback(async () => {
-    const id = await createConversation();
+    const id = await createConversation(state.activeWorkspaceId);
     setConversation(id);
     setView('chat');
     refreshConversations();
-  }, [setConversation, setView, refreshConversations]);
+  }, [setConversation, setView, refreshConversations, state.activeWorkspaceId]);
 
   const handleDeleteChat = useCallback(async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -91,14 +111,44 @@ export const Sidebar = React.memo(function Sidebar({ isOpen, onToggle }: Sidebar
             </button>
           </div>
 
-          {/* New Chat */}
-          <div className="px-3 pt-3 pb-1">
+          {/* Workspace Switcher */}
+          <div className="px-3 pt-3 pb-2 border-b border-sidebar-border">
+            <div className="flex items-center gap-2 mb-2">
+              <FolderDot className="size-3.5 text-muted-foreground" />
+              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.1em]">
+                Workspace
+              </span>
+            </div>
+            <select
+              value={state.activeWorkspaceId}
+              onChange={(e) => {
+                if (e.target.value === 'new') handleNewWorkspace();
+                else setWorkspace(e.target.value);
+              }}
+              className="w-full h-8 px-2 text-[12px] bg-accent/50 border border-border rounded-md text-foreground focus:outline-none focus:border-primary/50"
+            >
+              {workspaces.map(w => (
+                <option key={w.id} value={w.id}>{w.name}</option>
+              ))}
+              <option value="new">+ Create Workspace...</option>
+            </select>
+          </div>
+
+          {/* New Chat & Search */}
+          <div className="px-3 pt-3 pb-1 flex gap-2">
             <button
               onClick={handleNewChat}
-              className="w-full flex items-center gap-2 px-3 h-9 rounded-md text-[12px] font-medium text-muted-foreground border border-border hover:border-primary/30 hover:text-foreground hover:bg-accent transition-colors"
+              className="flex-1 flex items-center justify-center gap-2 px-3 h-9 rounded-md text-[12px] font-medium text-muted-foreground border border-border hover:border-primary/30 hover:text-foreground hover:bg-accent transition-colors"
             >
               <Plus className="size-3.5" />
               New chat
+            </button>
+            <button
+              onClick={() => window.dispatchEvent(new CustomEvent('open-search'))}
+              className="w-9 h-9 flex shrink-0 items-center justify-center rounded-md text-[12px] font-medium text-muted-foreground border border-border hover:border-primary/30 hover:text-foreground hover:bg-accent transition-colors"
+              title="Search (Ctrl+K)"
+            >
+              <Search className="size-3.5" />
             </button>
           </div>
 
